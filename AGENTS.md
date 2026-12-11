@@ -1,6 +1,6 @@
 # Forme（リポジトリ名 be-reach）
 
-クラウドを含む次の開発者は、コードを書く前にこのファイルを読む。Expo の実装前には https://docs.expo.dev/versions/v57.0.0/ の該当ページを読む。ストア版 Expo Go が SDK 57 のため、このプロジェクトも SDK 57 のままにする。
+Claude Code は、コードを書く前にこのファイルを読む。Expo の実装前には https://docs.expo.dev/versions/v57.0.0/ の該当ページを読む。ストア版 Expo Go が SDK 57 のため、このプロジェクトも SDK 57 のままにする。
 
 ## 製品
 
