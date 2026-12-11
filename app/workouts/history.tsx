@@ -23,6 +23,8 @@ import {
   type WorkoutSummary,
 } from '@/services/workouts.service';
 import { formatPostTime } from '@/utils/post-timing';
+import { WeightComparison } from '@/components/workout/WeightComparison';
+import { formatKg, formatSetLine } from '@/utils/workout-totals';
 
 export default function WorkoutHistoryScreen() {
   const colors = Colors[useColorScheme()];
@@ -98,11 +100,9 @@ export default function WorkoutHistoryScreen() {
           renderItem={({ item }) => (
             <Pressable
               style={[styles.row, { borderBottomColor: colors.border }]}
-              onPress={() => {
-                if (item.postId) {
-                  router.push({ pathname: '/post/[id]', params: { id: item.postId } });
-                }
-              }}
+              onPress={() =>
+                router.push({ pathname: '/workout/[id]', params: { id: item.id } })
+              }
             >
               {item.imageUrl ? (
                 <Image
@@ -120,12 +120,24 @@ export default function WorkoutHistoryScreen() {
                 <Text style={[styles.parts, { color: colors.text }]}>
                   {item.bodyPartsLabel || 'トレーニング'}
                 </Text>
+                {(item.totalExercises ?? 0) > 0 ? (
+                  <Text style={[styles.exercises, { color: colors.textSecondary }]}>
+                    {item.totalExercises}種目 · {item.totalSets}セット · {formatKg(item.totalVolume ?? 0)}kg
+                  </Text>
+                ) : null}
+                <WeightComparison totalKg={item.totalVolume} variant="compact" />
                 {item.exerciseDetails.length > 0 ? (
                   <Text
                     style={[styles.exercises, { color: colors.textSecondary }]}
-                    numberOfLines={2}
+                    numberOfLines={3}
                   >
-                    {item.exerciseDetails.map(formatExerciseLine).join(' · ')}
+                    {item.exerciseDetails
+                      .map((exercise) =>
+                        exercise.setLines && exercise.setLines.length > 0
+                          ? `${exercise.name} ${exercise.setLines.map((set) => formatSetLine(set.weightKg, set.reps)).join(' / ')}`
+                          : formatExerciseLine(exercise),
+                      )
+                      .join(' · ')}
                   </Text>
                 ) : null}
                 {item.participants.length > 0 ? (

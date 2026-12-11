@@ -10,6 +10,16 @@ export const AppConfig = {
   /** ホームに表示する投稿の有効時間 */
   feedWindowHours: 24,
 
+  /**
+   * App Store 審査用アカウント。このユーザーのホームだけ 24 時間制限を外す。
+   * 一般ユーザーの仕様は変えない。
+   */
+  reviewAccount: {
+    userId: '0025d2a3-b469-4173-a7bc-b13af67973b3',
+    email: 'hayadrenbhg88+forme-review@keio.jp',
+    username: 'formereview',
+  },
+
   /** 通知から何分以内を ON TIME とするか（Phase 2 で使用） */
   onTimeThresholdMinutes: 60,
 
@@ -54,4 +64,25 @@ export const AppConfig = {
     maxBodyParts: 5,
     maxExercises: 8,
   },
+
+  /** トレーニング記録。投稿の1日2回制限とは別。 */
+  workout: {
+    maxExercises: 12,
+    maxSets: 20,
+    maxWeightKg: 1500,
+    maxReps: 999,
+  },
 } as const;
+
+export function isAppStoreReviewAccount(input: {
+  id?: string | null;
+  email?: string | null;
+  username?: string | null;
+}): boolean {
+  const review = AppConfig.reviewAccount;
+  return (
+    input.id === review.userId ||
+    input.email?.trim().toLowerCase() === review.email ||
+    input.username?.trim().toLowerCase() === review.username
+  );
+}

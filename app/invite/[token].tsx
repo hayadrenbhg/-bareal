@@ -188,7 +188,7 @@ export default function InviteScreen() {
             </Text>
           ) : null}
           <Text style={[styles.prompt, { color: colors.text }]}>
-            Be Reachで友達になりませんか？
+            Formeで友達になりませんか？
           </Text>
           <Text style={[styles.hint, { color: colors.textSecondary }]}>
             ログインまたは新規登録後に追加できます
@@ -241,7 +241,7 @@ export default function InviteScreen() {
         {showAdd && relation !== 'outgoing' ? (
           <>
             <Text style={[styles.prompt, { color: colors.text }]}>
-              Be Reachで友達になりませんか？
+              Formeで友達になりませんか？
             </Text>
             <View style={styles.actions}>
               <Button

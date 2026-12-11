@@ -1,6 +1,7 @@
 import { AppConfig } from '@/constants/config';
 import { supabase } from '@/lib/supabase';
 import type { Profile } from '@/types/database';
+import { objectionableContentMessage } from '@/utils/content-filter';
 
 export type PostComment = {
   id: string;
@@ -28,7 +29,13 @@ function mapRow(row: {
   updated_at: string;
   profile: unknown;
 }): PostComment {
-  const profile = row.profile as PostComment['profile'];
+  const raw = Array.isArray(row.profile) ? row.profile[0] : row.profile;
+  const profile = (raw as PostComment['profile'] | null) ?? {
+    id: row.user_id,
+    username: 'user',
+    display_name: null,
+    avatar_url: null,
+  };
   return {
     id: row.id,
     post_id: row.post_id,
@@ -81,6 +88,10 @@ export async function createComment(input: {
   const content = input.content.trim();
   if (!content) {
     throw new Error('コメントを入力してください');
+  }
+  const objectionable = objectionableContentMessage(content);
+  if (objectionable) {
+    throw new Error(objectionable);
   }
   if (content.length > AppConfig.post.commentMaxLength) {
     throw new Error(

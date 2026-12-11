@@ -7,11 +7,18 @@ import {
 import { supabase } from '@/lib/supabase';
 import type { Profile } from '@/types/database';
 
+export type WorkoutSetLine = {
+  setNumber: number;
+  weightKg: number | null;
+  reps: number | null;
+};
+
 export type WorkoutExercise = {
   name: string;
   sets: number | null;
   reps: number | null;
   weightKg: number | null;
+  setLines?: WorkoutSetLine[];
 };
 
 export type WorkoutParticipant = Pick<
@@ -29,6 +36,10 @@ export type WorkoutSummary = {
   participants: WorkoutParticipant[];
   bodyPartsLabel: string;
   imageUrl?: string | null;
+  totalExercises?: number;
+  totalSets?: number;
+  totalReps?: number;
+  totalVolume?: number;
 };
 
 export type WorkoutProfileStats = {
@@ -82,7 +93,12 @@ export function mapWorkoutRow(row: unknown): WorkoutSummary | null {
       sets?: number | null;
       reps?: number | null;
       weight_kg?: number | null;
+      set_rows?: { set_number: number; weight_kg?: number | null; reps?: number | null }[] | null;
     }[] | null;
+    total_exercises?: number | null;
+    total_sets?: number | null;
+    total_reps?: number | null;
+    total_volume?: number | null;
     workout_body_parts?: { body_part: string }[] | null;
     workout_exercises?: {
       exercise_name: string;
@@ -90,6 +106,7 @@ export function mapWorkoutRow(row: unknown): WorkoutSummary | null {
       sets?: number | null;
       reps?: number | null;
       weight_kg?: number | null;
+      set_rows?: { set_number: number; weight_kg?: number | null; reps?: number | null }[] | null;
     }[] | null;
     participants?: {
       user_id?: string;
@@ -118,6 +135,13 @@ export function mapWorkoutRow(row: unknown): WorkoutSummary | null {
       sets: e.sets ?? null,
       reps: e.reps ?? null,
       weightKg: e.weight_kg != null ? Number(e.weight_kg) : null,
+      setLines: (e.set_rows ?? [])
+        .map((set) => ({
+          setNumber: set.set_number,
+          weightKg: set.weight_kg == null ? null : Number(set.weight_kg),
+          reps: set.reps ?? null,
+        }))
+        .sort((a, b) => a.setNumber - b.setNumber),
     }))
     .filter((e) => !!e.name);
 
@@ -147,6 +171,10 @@ export function mapWorkoutRow(row: unknown): WorkoutSummary | null {
     participants,
     bodyPartsLabel: formatBodyPartsLabel(bodyParts),
     imageUrl: r.image_url ?? postImage ?? null,
+    totalExercises: r.total_exercises ?? undefined,
+    totalSets: r.total_sets ?? undefined,
+    totalReps: r.total_reps ?? undefined,
+    totalVolume: r.total_volume != null ? Number(r.total_volume) : undefined,
   };
 }
 
@@ -251,7 +279,18 @@ export async function fetchWorkoutHistory(
       post_id,
       trained_at,
       body_parts:workout_body_parts(body_part),
-      exercises:workout_exercises(exercise_name, sort_order, sets, reps, weight_kg),
+      total_exercises,
+      total_sets,
+      total_reps,
+      total_volume,
+      exercises:workout_exercises(
+        exercise_name,
+        sort_order,
+        sets,
+        reps,
+        weight_kg,
+        set_rows:workout_sets(set_number, weight_kg, reps)
+      ),
       participants:workout_participants(
         user_id,
         profile:profiles!workout_participants_user_id_fkey(
@@ -262,6 +301,7 @@ export async function fetchWorkoutHistory(
     `,
     )
     .eq('user_id', userId)
+    .eq('status', 'completed')
     .order('trained_at', { ascending: false })
     .range(offset, offset + limit - 1);
 
@@ -283,6 +323,7 @@ export async function fetchWeeklyTrainedAts(
     .from('workouts')
     .select('trained_at')
     .eq('user_id', userId)
+    .eq('status', 'completed')
     .gte('trained_at', sinceIso);
 
   if (error) {
@@ -290,6 +331,78 @@ export async function fetchWeeklyTrainedAts(
   }
 
   return (data ?? []).map((row) => row.trained_at);
+}
+
+/** 指定期間 [startIso, endIso) の trained_at */
+export async function fetchTrainedAtsInRange(
+  userId: string,
+  startIso: string,
+  endIso: string,
+): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('workouts')
+    .select('trained_at')
+    .eq('user_id', userId)
+    .eq('status', 'completed')
+    .gte('trained_at', startIso)
+    .lt('trained_at', endIso);
+
+  if (error) {
+    throw new Error('カレンダーの取得に失敗しました');
+  }
+
+  return (data ?? []).map((row) => row.trained_at);
+}
+
+export type BodyMapRangeStats = {
+  counts: Partial<Record<BodyPartKey, number>>;
+  lastTrainedAt: Partial<Record<BodyPartKey, string>>;
+};
+
+/**
+ * 指定期間 [startIso, endIso) の部位別 Workout 回数と最終日。
+ * workouts を正本とし、同一 workout 内の部位重複は DB UNIQUE で防止済み。
+ */
+export async function fetchBodyPartCountsInRange(
+  userId: string,
+  startIso: string,
+  endIso: string,
+): Promise<BodyMapRangeStats> {
+  const { data, error } = await supabase
+    .from('workouts')
+    .select(
+      `
+      id,
+      trained_at,
+      body_parts:workout_body_parts(body_part)
+    `,
+    )
+    .eq('user_id', userId)
+    .eq('status', 'completed')
+    .gte('trained_at', startIso)
+    .lt('trained_at', endIso);
+
+  if (error) {
+    throw new Error('Body Map の取得に失敗しました');
+  }
+
+  const counts: Partial<Record<BodyPartKey, number>> = {};
+  const lastTrainedAt: Partial<Record<BodyPartKey, string>> = {};
+  (data ?? []).forEach((row) => {
+    const trainedAt = row.trained_at as string;
+    const parts = (row.body_parts ?? []) as unknown as { body_part: string }[];
+    const seen = new Set<BodyPartKey>();
+    parts.forEach((p) => {
+      const key = asBodyPart(p.body_part);
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      counts[key] = (counts[key] ?? 0) + 1;
+      const prev = lastTrainedAt[key];
+      if (!prev || trainedAt > prev) lastTrainedAt[key] = trainedAt;
+    });
+  });
+
+  return { counts, lastTrainedAt };
 }
 
 export function remainingToGoal(count: number, goal: number | null): string | null {

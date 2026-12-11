@@ -426,7 +426,7 @@ export default function FriendsScreen() {
               onPress={handleShareInvite}
             >
               {inviteBusy ? (
-                <ActivityIndicator color="#FFF" />
+                <ActivityIndicator color={Brand.onAccent} />
               ) : (
                 <Text style={styles.inviteButtonText}>招待リンクを共有</Text>
               )}
@@ -638,7 +638,7 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   inviteButtonText: {
-    color: '#FFF',
+    color: Brand.onAccent,
     fontSize: FontSize.body,
     fontWeight: '700',
   },
@@ -700,7 +700,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   primaryButtonText: {
-    color: '#FFF',
+    color: Brand.onAccent,
     fontSize: FontSize.caption,
     fontWeight: '700',
   },

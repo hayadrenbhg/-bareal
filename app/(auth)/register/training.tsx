@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { RegisterStepHeader } from '@/components/auth/RegisterStepHeader';
@@ -24,6 +24,11 @@ import {
   replaceTrainingGoals,
   updateProfile,
 } from '@/services/profile.service';
+import {
+  validateEmail,
+  validatePassword,
+  validateUsername,
+} from '@/utils/validation';
 
 function toDateString(date: Date): string {
   const y = date.getFullYear();
@@ -34,12 +39,13 @@ function toDateString(date: Date): string {
 
 export default function RegisterTrainingScreen() {
   const colors = Colors.dark;
-  const { signUp, refreshProfile } = useAuth();
+  const { signUp, applyProfile, user } = useAuth();
   const { draft, patchDraft, resetDraft } = useRegisterDraft();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [gymSheet, setGymSheet] = useState(false);
   const [expSheet, setExpSheet] = useState(false);
+  const submittingRef = useRef(false);
 
   const gymLabel = useMemo(() => {
     if (!draft.gymKey) return null;
@@ -103,33 +109,42 @@ export default function RegisterTrainingScreen() {
       return;
     }
 
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setLoading(true);
     try {
-      const { hasSession } = await signUp({
-        username: draft.username.trim().toLowerCase(),
-        email: draft.email.trim(),
-        password: draft.password,
-      });
+      let userId = user?.id ?? null;
 
-      if (!hasSession) {
-        Alert.alert(
-          '確認メールを送信しました',
-          'メール確認後にログインし、続きを完了してください。',
-          [{ text: 'OK', onPress: () => router.replace('/(auth)/login') }],
-        );
-        resetDraft();
-        return;
+      if (!userId) {
+        const accountError =
+          validateUsername(draft.username).message ??
+          validateEmail(draft.email).message ??
+          validatePassword(draft.password).message;
+        if (accountError) {
+          throw new Error(`${accountError} 最初の画面に戻って確認してください。`);
+        }
+
+        const { hasSession } = await signUp({
+          username: draft.username.trim().toLowerCase(),
+          email: draft.email.trim(),
+          password: draft.password,
+        });
+
+        if (!hasSession) {
+          throw new Error('登録は完了しましたが、ログイン状態を開始できませんでした');
+        }
+
+        const {
+          data: { user: created },
+        } = await supabase.auth.getUser();
+
+        if (!created) {
+          throw new Error('ユーザー情報の取得に失敗しました');
+        }
+        userId = created.id;
       }
 
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) {
-        throw new Error('ユーザー情報の取得に失敗しました');
-      }
-
-      await updateProfile(user.id, {
+      const saved = await updateProfile(userId, {
         display_name: draft.displayName.trim(),
         birth_date: toDateString(draft.birthDate),
         gender: draft.gender,
@@ -137,9 +152,9 @@ export default function RegisterTrainingScreen() {
         training_experience: draft.trainingExperience,
         onboarding_completed: true,
       });
+      applyProfile(saved);
 
-      await replaceTrainingGoals(user.id, draft.trainingGoals);
-      await refreshProfile();
+      await replaceTrainingGoals(userId, draft.trainingGoals);
       resetDraft();
       const next = await getPostAuthRedirectPath();
       router.replace(next as '/(tabs)');
@@ -149,6 +164,7 @@ export default function RegisterTrainingScreen() {
         error instanceof Error ? error.message : '登録に失敗しました',
       );
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };

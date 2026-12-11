@@ -1,7 +1,8 @@
-import { Link, router } from 'expo-router';
+import { Link } from 'expo-router';
 import { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { LoadingScreen } from '@/components/layout/LoadingScreen';
 import { ScreenWrapper } from '@/components/layout/ScreenWrapper';
 import { Button, Input } from '@/components/ui/Form';
 import Colors, { Brand } from '@/constants/Colors';
@@ -9,16 +10,17 @@ import { Spacing } from '@/constants/spacing';
 import { FontSize } from '@/constants/typography';
 import { useAuth } from '@/hooks/useAuth';
 import { LegalLinks } from '@/components/legal/LegalLinks';
-import { getPostAuthRedirectPath } from '@/services/invite.service';
 import { validateEmail, validatePassword } from '@/utils/validation';
 
 export default function LoginScreen() {
   const colors = Colors.dark;
-  const { signIn } = useAuth();
+  const { signIn, session, loading: authLoading } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [agreed, setAgreed] = useState(false);
 
   const clearError = (field: string) => {
     if (!errors[field]) return;
@@ -42,22 +44,27 @@ export default function LoginScreen() {
       return;
     }
 
+    if (!agreed) {
+      setFormError('利用規約とプライバシーポリシーに同意してください');
+      return;
+    }
+
     setErrors({});
+    setFormError(null);
     setLoading(true);
 
     try {
-      await signIn({ email: email.trim(), password });
-      const next = await getPostAuthRedirectPath();
-      router.replace(next as '/(tabs)');
+      await signIn({ email: email.trim().toLowerCase(), password });
     } catch (error) {
-      Alert.alert(
-        'ログインエラー',
-        error instanceof Error ? error.message : 'ログインに失敗しました',
-      );
+      setFormError(error instanceof Error ? error.message : 'ログインに失敗しました');
     } finally {
       setLoading(false);
     }
   };
+
+  if (session || authLoading) {
+    return <LoadingScreen />;
+  }
 
   return (
     <ScreenWrapper scroll>
@@ -78,7 +85,10 @@ export default function LoginScreen() {
           }}
           error={errors.email}
           keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
           autoComplete="email"
+          textContentType="username"
           placeholder="you@example.com"
         />
         <Input
@@ -91,11 +101,25 @@ export default function LoginScreen() {
           error={errors.password}
           secureTextEntry
           autoComplete="current-password"
+          textContentType="password"
+          autoCorrect={false}
           placeholder="パスワード"
         />
       </View>
 
-      <Button title="ログイン" onPress={handleLogin} loading={loading} style={styles.cta} />
+      {formError ? (
+        <Text style={[styles.formError, { color: colors.error }]}>{formError}</Text>
+      ) : null}
+
+      <LegalLinks agreed={agreed} onToggle={() => setAgreed((value) => !value)} />
+
+      <Button
+        title="ログイン"
+        onPress={handleLogin}
+        loading={loading}
+        disabled={!agreed}
+        style={styles.cta}
+      />
 
       <View style={styles.footer}>
         <Text style={[styles.footerText, { color: colors.textSecondary }]}>
@@ -105,7 +129,6 @@ export default function LoginScreen() {
           新規登録
         </Link>
       </View>
-      <LegalLinks prefix="ログインすると" />
     </ScreenWrapper>
   );
 }
@@ -127,6 +150,11 @@ const styles = StyleSheet.create({
   },
   form: {
     marginBottom: Spacing.sm,
+  },
+  formError: {
+    marginTop: Spacing.md,
+    fontSize: FontSize.body,
+    lineHeight: 22,
   },
   cta: {
     marginTop: Spacing.lg,

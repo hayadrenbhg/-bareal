@@ -1,8 +1,9 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router, Link } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { ExternalLink } from '@/components/ExternalLink';
 import { ScreenWrapper } from '@/components/layout/ScreenWrapper';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button, Input, TextArea } from '@/components/ui/Form';
@@ -49,24 +50,32 @@ export default function EditProfileScreen() {
   }, [profile]);
 
   const pickImage = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert(
-        '権限が必要です',
-        'プロフィール画像を設定するには、写真ライブラリへのアクセスを許可してください。',
-      );
-      return;
-    }
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert(
+          '写真を選べません',
+          '設定アプリで写真へのアクセスをオンにすると、プロフィール画像を設定できます。',
+          [
+            { text: 'キャンセル', style: 'cancel' },
+            { text: '設定を開く', onPress: () => void Linking.openSettings() },
+          ],
+        );
+        return;
+      }
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 1,
-    });
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.9,
+      });
 
-    if (!result.canceled && result.assets[0]) {
-      setAvatarUri(result.assets[0].uri);
+      if (!result.canceled && result.assets[0]) {
+        setAvatarUri(result.assets[0].uri);
+      }
+    } catch {
+      Alert.alert('写真を選べません', '写真ライブラリを開けませんでした。もう一度お試しください。');
     }
   };
 
@@ -147,29 +156,31 @@ export default function EditProfileScreen() {
           text: '削除する',
           style: 'destructive',
           onPress: () => {
-            Alert.alert('最終確認', '本当にアカウントを削除しますか？', [
-              { text: 'キャンセル', style: 'cancel' },
-              {
-                text: '削除する',
-                style: 'destructive',
-                onPress: async () => {
-                  setDeleting(true);
-                  try {
-                    await deleteAccount();
-                    router.replace('/(auth)/login');
-                  } catch (error) {
-                    Alert.alert(
-                      '削除エラー',
-                      error instanceof Error
-                        ? error.message
-                        : 'アカウントの削除に失敗しました',
-                    );
-                  } finally {
-                    setDeleting(false);
-                  }
+            setTimeout(() => {
+              Alert.alert('最終確認', '本当にアカウントを削除しますか？', [
+                { text: 'キャンセル', style: 'cancel' },
+                {
+                  text: '削除する',
+                  style: 'destructive',
+                  onPress: async () => {
+                    setDeleting(true);
+                    try {
+                      await deleteAccount();
+                      router.replace('/(auth)/login');
+                    } catch (error) {
+                      Alert.alert(
+                        '削除エラー',
+                        error instanceof Error
+                          ? error.message
+                          : 'アカウントの削除に失敗しました',
+                      );
+                    } finally {
+                      setDeleting(false);
+                    }
+                  },
                 },
-              },
-            ]);
+              ]);
+            }, 400);
           },
         },
       ],
@@ -180,12 +191,15 @@ export default function EditProfileScreen() {
 
   return (
     <ScreenWrapper scroll>
-      <View style={styles.avatarSection}>
-        <Pressable onPress={pickImage}>
-          <Avatar uri={previewUri} name={profile?.username} size={112} />
-        </Pressable>
+      <Pressable
+        style={styles.avatarSection}
+        onPress={pickImage}
+        accessibilityRole="button"
+        accessibilityLabel="プロフィール写真を変更"
+      >
+        <Avatar uri={previewUri} name={profile?.username} size={112} />
         <Text style={[styles.changePhoto, { color: colors.tint }]}>写真を変更</Text>
-      </View>
+      </Pressable>
 
       <Input
         label="表示名"
@@ -242,7 +256,7 @@ export default function EditProfileScreen() {
             >
               <Text
                 style={{
-                  color: selected ? '#FFF' : colors.text,
+                  color: selected ? Brand.onAccent : colors.text,
                   fontSize: FontSize.caption,
                   fontWeight: '700',
                 }}
@@ -291,6 +305,10 @@ export default function EditProfileScreen() {
         <Link href="/legal/terms" style={[styles.legalLink, { color: Brand.accent }]}>
           利用規約
         </Link>
+        <Text style={{ color: colors.textSecondary }}> / </Text>
+        <ExternalLink href={AppConfig.supportUrl} style={[styles.legalLink, { color: Brand.accent }]}>
+          サポート
+        </ExternalLink>
       </View>
 
       <Pressable onPress={handleLogout} style={styles.logout} disabled={deleting}>

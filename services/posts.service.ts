@@ -3,8 +3,10 @@ import type { BodyPartKey } from '@/constants/training';
 import { supabase } from '@/lib/supabase';
 import { deletePostImage, uploadPostImage } from '@/lib/storage';
 import type { DailyEvent, Post, Profile, Reaction, ReactionType } from '@/types/database';
+import { objectionableContentMessage } from '@/utils/content-filter';
 import { getTimingStatus } from '@/utils/post-timing';
 import { createUuid } from '@/utils/uuid';
+import { fetchBlockedUserIds } from '@/services/notifications.service';
 import { createWorkoutForPost, mapWorkoutRow, type ExerciseInput, type WorkoutSummary } from '@/services/workouts.service';
 
 export type MentionedUser = Pick<
@@ -129,19 +131,24 @@ export async function createPost(input: {
   userId: string;
   localImageUri: string;
   caption: string;
-  bodyParts: BodyPartKey[];
+  bodyParts?: BodyPartKey[];
   exercises?: ExerciseInput[];
   mentionedUserIds?: string[];
+  existingWorkoutId?: string;
 }): Promise<Post> {
   const caption = input.caption.trim();
+  const objectionable = objectionableContentMessage(caption);
+  if (objectionable) {
+    throw new Error(objectionable);
+  }
   if (caption.length > AppConfig.post.captionMaxLength) {
     throw new Error(
       `ひとことは${AppConfig.post.captionMaxLength}文字以内にしてください`,
     );
   }
 
-  const bodyParts = Array.from(new Set(input.bodyParts));
-  if (bodyParts.length === 0) {
+  const bodyParts = Array.from(new Set(input.bodyParts ?? []));
+  if (!input.existingWorkoutId && bodyParts.length === 0) {
     throw new Error('トレーニング部位を選んでください');
   }
   if (bodyParts.length > AppConfig.post.maxBodyParts) {
@@ -197,13 +204,31 @@ export async function createPost(input: {
     throw new Error(mapPostError(error.message));
   }
 
+  const linkedWorkoutId = input.existingWorkoutId;
   try {
-    await createWorkoutForPost({
-      postId: data.id,
-      bodyParts,
-      exercises: input.exercises,
-      participantIds: mentionIds,
-    });
+    if (linkedWorkoutId) {
+      const { error: linkError } = await supabase
+        .from('workouts')
+        .update({ post_id: data.id })
+        .eq('id', linkedWorkoutId)
+        .eq('user_id', input.userId);
+      if (linkError) throw new Error('投稿と記録の紐づけに失敗しました');
+      if (mentionIds.length > 0) {
+        await supabase.from('workout_participants').insert(
+          mentionIds.map((user_id) => ({
+            workout_id: linkedWorkoutId,
+            user_id,
+          })),
+        );
+      }
+    } else {
+      await createWorkoutForPost({
+        postId: data.id,
+        bodyParts,
+        exercises: input.exercises,
+        participantIds: mentionIds,
+      });
+    }
   } catch (workoutError) {
     await supabase.from('posts').delete().eq('id', data.id);
     await deletePostImage(input.userId, uuid).catch(() => undefined);
@@ -252,13 +277,19 @@ function toFeedPost(
     profile: unknown;
     reactions: unknown;
     post_mentions?: unknown;
-    post_comments?: { count: number }[] | null;
+    post_comments?: unknown;
     workouts?: unknown;
   },
   currentUserId: string,
 ): FeedPost {
-  const profile = row.profile as unknown as Profile;
-  const reactions = (row.reactions as unknown as Reaction[]) ?? [];
+  const rawProfile = Array.isArray(row.profile) ? row.profile[0] : row.profile;
+  const profile = (rawProfile as Profile | null) ?? ({
+    id: row.user_id,
+    username: 'user',
+    display_name: null,
+    avatar_url: null,
+  } as Profile);
+  const reactions = (Array.isArray(row.reactions) ? row.reactions : []) as Reaction[];
   const my = reactions.find((r) => r.user_id === currentUserId);
   const commentCount = Array.isArray(row.post_comments)
     ? (row.post_comments[0]?.count ?? 0)
@@ -289,7 +320,9 @@ function toFeedPost(
 
 const FEED_SELECT = `
   *,
-  profile:profiles!posts_user_id_fkey(*),
+  profile:profiles!posts_user_id_fkey(
+    id, username, display_name, avatar_url
+  ),
   reactions(*),
   post_mentions(
     mentioned_user_id,
@@ -302,8 +335,19 @@ const FEED_SELECT = `
     id,
     trained_at,
     post_id,
+    total_exercises,
+    total_sets,
+    total_reps,
+    total_volume,
     body_parts:workout_body_parts(body_part),
-    exercises:workout_exercises(exercise_name, sort_order, sets, reps, weight_kg),
+    exercises:workout_exercises(
+      exercise_name,
+      sort_order,
+      sets,
+      reps,
+      weight_kg,
+      set_rows:workout_sets(set_number, weight_kg, reps)
+    ),
     participants:workout_participants(
       user_id,
       profile:profiles!workout_participants_user_id_fkey(
@@ -313,18 +357,35 @@ const FEED_SELECT = `
   )
 `;
 
-export async function fetchFeed(currentUserId: string, limit = 30): Promise<FeedPost[]> {
-  const { data: posts, error } = await supabase
+export async function fetchFeed(
+  currentUserId: string,
+  limit = 30,
+  options?: { skipFeedWindow?: boolean },
+): Promise<FeedPost[]> {
+  let query = supabase
     .from('posts')
     .select(FEED_SELECT)
     .order('posted_at', { ascending: false })
     .limit(limit);
 
+  if (!options?.skipFeedWindow) {
+    const since = new Date(
+      Date.now() - AppConfig.feedWindowHours * 60 * 60 * 1000,
+    ).toISOString();
+    query = query.gte('posted_at', since);
+  }
+
+  const { data: posts, error } = await query;
+
   if (error) {
     throw new Error('フィードの取得に失敗しました');
   }
 
-  return (posts ?? []).map((row) => toFeedPost(row, currentUserId));
+  const blockedIds = new Set(await fetchBlockedUserIds(currentUserId));
+
+  return (posts ?? [])
+    .map((row) => toFeedPost(row, currentUserId))
+    .filter((post) => !blockedIds.has(post.user_id));
 }
 
 export async function fetchPostById(
@@ -346,6 +407,13 @@ export async function fetchPostById(
 }
 
 export async function fetchUserPosts(userId: string, limit = 30): Promise<Post[]> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const viewerId = sessionData.session?.user.id;
+  if (viewerId && viewerId !== userId) {
+    const blockedIds = await fetchBlockedUserIds(viewerId);
+    if (blockedIds.includes(userId)) return [];
+  }
+
   const { data, error } = await supabase
     .from('posts')
     .select('*')
@@ -423,6 +491,13 @@ export async function upsertReaction(
 }
 
 export async function fetchPinnedPosts(userId: string): Promise<Post[]> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const viewerId = sessionData.session?.user.id;
+  if (viewerId && viewerId !== userId) {
+    const blockedIds = await fetchBlockedUserIds(viewerId);
+    if (blockedIds.includes(userId)) return [];
+  }
+
   const { data, error } = await supabase
     .from('posts')
     .select('*')

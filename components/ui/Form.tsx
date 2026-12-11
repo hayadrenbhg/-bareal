@@ -52,12 +52,12 @@ export function Button({
       {...props}
     >
       {loading ? (
-        <ActivityIndicator color={isPrimary ? '#FFF' : Brand.accent} />
+        <ActivityIndicator color={isPrimary ? Brand.onAccent : Brand.accent} />
       ) : (
         <Text
           style={[
             styles.buttonText,
-            { color: isPrimary ? '#FFF' : colors.text },
+            { color: isPrimary ? Brand.onAccent : colors.text },
           ]}
         >
           {title}

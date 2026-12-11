@@ -320,27 +320,78 @@ export interface Database {
         Row: {
           id: string;
           user_id: string;
-          post_id: string;
+          post_id: string | null;
           trained_at: string;
           duration_minutes: number | null;
+          status: 'in_progress' | 'completed';
+          started_at: string | null;
+          ended_at: string | null;
+          total_exercises: number;
+          total_sets: number;
+          total_reps: number;
+          total_volume: number;
           created_at: string;
           updated_at: string;
         };
         Insert: {
           id?: string;
           user_id: string;
-          post_id: string;
+          post_id?: string | null;
           trained_at?: string;
           duration_minutes?: number | null;
+          status?: 'in_progress' | 'completed';
+          started_at?: string | null;
+          ended_at?: string | null;
+          total_exercises?: number;
+          total_sets?: number;
+          total_reps?: number;
+          total_volume?: number;
           created_at?: string;
           updated_at?: string;
         };
         Update: {
           id?: string;
           user_id?: string;
-          post_id?: string;
+          post_id?: string | null;
           trained_at?: string;
           duration_minutes?: number | null;
+          status?: 'in_progress' | 'completed';
+          started_at?: string | null;
+          ended_at?: string | null;
+          total_exercises?: number;
+          total_sets?: number;
+          total_reps?: number;
+          total_volume?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      workout_sets: {
+        Row: {
+          id: string;
+          workout_exercise_id: string;
+          set_number: number;
+          weight_kg: number | null;
+          reps: number | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          workout_exercise_id: string;
+          set_number: number;
+          weight_kg?: number | null;
+          reps?: number | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          workout_exercise_id?: string;
+          set_number?: number;
+          weight_kg?: number | null;
+          reps?: number | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -642,9 +693,21 @@ export interface Database {
         Args: { p_user_id: string; p_week_start?: string };
         Returns: Json;
       };
+      complete_workout: {
+        Args: { p_workout_id: string };
+        Returns: Json;
+      };
       delete_own_account: {
         Args: Record<PropertyKey, never>;
         Returns: undefined;
+      };
+      get_own_profile: {
+        Args: Record<PropertyKey, never>;
+        Returns: Database['public']['Tables']['profiles']['Row'][];
+      };
+      is_blocked: {
+        Args: { user_a: string; user_b: string };
+        Returns: boolean;
       };
     };
     Enums: Record<string, never>;

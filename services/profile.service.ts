@@ -1,5 +1,9 @@
+import { PUBLIC_PROFILE_COLUMNS } from '@/constants/profile-columns';
+import { objectionableContentMessage } from '@/utils/content-filter';
 import { supabase } from '@/lib/supabase';
 import { uploadAvatar } from '@/lib/storage';
+import { fetchProfile } from '@/services/auth.service';
+import { isBlockedByViewer } from '@/services/notifications.service';
 import type { Profile } from '@/types/database';
 import type { TrainingGoalValue } from '@/constants/register-options';
 
@@ -27,18 +31,26 @@ export async function updateProfile(
   userId: string,
   input: ProfileUpdateInput,
 ): Promise<Profile> {
-  const { data, error } = await supabase
-    .from('profiles')
-    .update(input)
-    .eq('id', userId)
-    .select()
-    .single();
+  const publicText = [input.display_name, input.bio, input.gym_name, input.occupation]
+    .filter((value): value is string => typeof value === 'string')
+    .join('\n');
+  const objectionable = objectionableContentMessage(publicText);
+  if (objectionable) {
+    throw new Error(objectionable);
+  }
+
+  const { error } = await supabase.from('profiles').update(input).eq('id', userId);
 
   if (error) {
     throw new Error('プロフィールの更新に失敗しました');
   }
 
-  return data;
+  const profile = await fetchProfile(userId);
+  if (!profile) {
+    throw new Error('プロフィールの更新に失敗しました');
+  }
+
+  return profile;
 }
 
 export async function updateProfileWithAvatar(
@@ -75,9 +87,11 @@ export async function replaceTrainingGoals(
 }
 
 export async function fetchProfileById(userId: string): Promise<Profile | null> {
+  if (await isBlockedByViewer(userId)) return null;
+
   const { data, error } = await supabase
     .from('profiles')
-    .select('*')
+    .select(PUBLIC_PROFILE_COLUMNS)
     .eq('id', userId)
     .maybeSingle();
 
@@ -85,5 +99,5 @@ export async function fetchProfileById(userId: string): Promise<Profile | null> 
     throw new Error('プロフィールの取得に失敗しました');
   }
 
-  return data;
+  return data as Profile | null;
 }

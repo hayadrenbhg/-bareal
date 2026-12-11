@@ -47,7 +47,7 @@ Deno.serve(async (req) => {
     const messages = (tokens ?? []).map((t) => ({
       to: t.expo_push_token,
       sound: 'default',
-      title: 'Be Reach',
+      title: 'Forme',
       body: '今すぐトレーニングを投稿しよう！',
       data: { screen: 'post', dailyEventId: event.id },
     }));

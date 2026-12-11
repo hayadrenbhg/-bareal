@@ -258,7 +258,7 @@ export async function acceptInvite(token: string): Promise<AcceptInviteResult> {
 
 export async function shareInviteLink(userId: string): Promise<void> {
   const { url, shareUrl } = await getOrCreateInviteLink(userId);
-  const message = `Be Reachでつながろう！\n${shareUrl}\n\n（アプリで開く場合）\n${url}`;
+  const message = `Formeでつながろう！\n${shareUrl}\n\n（アプリで開く場合）\n${url}`;
   await Share.share({ message, url });
 }
 

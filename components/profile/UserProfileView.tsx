@@ -13,12 +13,14 @@ import {
 import { useFocusEffect } from 'expo-router';
 
 import { WeeklyWorkoutChart } from '@/components/profile/WeeklyWorkoutChart';
+import { BodyMap } from '@/components/body-map/BodyMap';
 import { EmptyState } from '@/components/layout/EmptyState';
 import { Avatar } from '@/components/ui/Avatar';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { Brand } from '@/constants/Colors';
 import { Spacing } from '@/constants/spacing';
 import { FontSize } from '@/constants/typography';
+import { useAuth } from '@/hooks/useAuth';
 import {
   fetchPinnedPosts,
   fetchUserPosts,
@@ -26,16 +28,26 @@ import {
 } from '@/services/posts.service';
 import { fetchProfileById } from '@/services/profile.service';
 import {
+  fetchBodyPartCountsInRange,
   fetchWorkoutProfileStats,
   type WorkoutProfileStats,
 } from '@/services/workouts.service';
+import type { BodyPartKey } from '@/constants/training';
 import type { Post, Profile } from '@/types/database';
+import { getBodyMapPeriodRange, type BodyMapPeriod } from '@/utils/body-map';
+import { PostModerationActions } from '@/components/moderation/PostModerationActions';
+import { showPostModerationMenu } from '@/utils/post-moderation';
 import { buildWeeklyWorkoutSummary } from '@/utils/weekly-workout';
 
 type UserProfileViewProps = {
   userId: string;
   isOwn: boolean;
 };
+
+function safeInstagramHandle(value: string | null | undefined): string | null {
+  const handle = value?.replace(/^@/, '').trim() ?? '';
+  return /^[A-Za-z0-9._]{1,30}$/.test(handle) ? handle : null;
+}
 
 function mondaySinceIso(): string {
   const now = new Date();
@@ -45,12 +57,22 @@ function mondaySinceIso(): string {
 
 export function UserProfileView({ userId, isOwn }: UserProfileViewProps) {
   const colors = Colors[useColorScheme()];
+  const { user } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
   const [pinned, setPinned] = useState<Post[]>([]);
   const [postedAts, setPostedAts] = useState<string[]>([]);
   const [stats, setStats] = useState<WorkoutProfileStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [bodyMapPeriod, setBodyMapPeriod] = useState<BodyMapPeriod>('last7');
+  const [bodyMapCounts, setBodyMapCounts] = useState<
+    Partial<Record<BodyPartKey, number>>
+  >({});
+  const [bodyMapLastAt, setBodyMapLastAt] = useState<
+    Partial<Record<BodyPartKey, string>>
+  >({});
+  const [bodyMapLoading, setBodyMapLoading] = useState(false);
+  const [bodyMapError, setBodyMapError] = useState(false);
 
   const load = useCallback(async () => {
     const [p, list, pins, workoutStats, weekAts] = await Promise.all([
@@ -71,6 +93,26 @@ export function UserProfileView({ userId, isOwn }: UserProfileViewProps) {
     );
   }, [userId]);
 
+  const loadBodyMap = useCallback(
+    async (period: BodyMapPeriod) => {
+      setBodyMapLoading(true);
+      setBodyMapError(false);
+      try {
+        const { startIso, endIso } = getBodyMapPeriodRange(period);
+        const stats = await fetchBodyPartCountsInRange(userId, startIso, endIso);
+        setBodyMapCounts(stats.counts);
+        setBodyMapLastAt(stats.lastTrainedAt);
+      } catch {
+        setBodyMapCounts({});
+        setBodyMapLastAt({});
+        setBodyMapError(true);
+      } finally {
+        setBodyMapLoading(false);
+      }
+    },
+    [userId],
+  );
+
   useFocusEffect(
     useCallback(() => {
       setLoading(true);
@@ -79,14 +121,19 @@ export function UserProfileView({ userId, isOwn }: UserProfileViewProps) {
           setProfile(null);
         })
         .finally(() => setLoading(false));
-    }, [load]),
+      void loadBodyMap(bodyMapPeriod);
+    }, [load, loadBodyMap, bodyMapPeriod]),
   );
 
+  const handlePeriodChange = (period: BodyMapPeriod) => {
+    setBodyMapPeriod(period);
+  };
+
   const openInstagram = async () => {
-    const handle = profile?.instagram_username?.replace(/^@/, '').trim();
+    const handle = safeInstagramHandle(profile?.instagram_username);
     if (!handle) return;
-    const appUrl = `instagram://user?username=${handle}`;
     const webUrl = `https://instagram.com/${handle}`;
+    const appUrl = `instagram://user?username=${handle}`;
     try {
       const can = await Linking.canOpenURL(appUrl);
       await Linking.openURL(can ? appUrl : webUrl);
@@ -117,6 +164,18 @@ export function UserProfileView({ userId, isOwn }: UserProfileViewProps) {
   );
 
   const displayName = profile.display_name?.trim() || profile.username;
+  const instagramHandle = safeInstagramHandle(profile.instagram_username);
+
+  const handlePostLongPress = (postId: string) => {
+    if (!user || isOwn) return;
+    showPostModerationMenu({
+      viewerId: user.id,
+      postId,
+      authorId: userId,
+      username: profile.username,
+      onBlocked: () => router.back(),
+    });
+  };
 
   const header = (
     <View>
@@ -145,10 +204,10 @@ export function UserProfileView({ userId, isOwn }: UserProfileViewProps) {
         </Text>
       ) : null}
 
-      {profile.instagram_username ? (
+      {instagramHandle ? (
         <Pressable onPress={openInstagram} hitSlop={8} style={styles.linkRow}>
           <Text style={[styles.link, { color: Brand.accent }]}>
-            Instagram @{profile.instagram_username.replace(/^@/, '')}
+            Instagram @{instagramHandle}
           </Text>
         </Pressable>
       ) : null}
@@ -160,13 +219,31 @@ export function UserProfileView({ userId, isOwn }: UserProfileViewProps) {
         >
           <Text style={[styles.editBtnText, { color: colors.text }]}>プロフィールを編集</Text>
         </Pressable>
+      ) : user ? (
+        <View style={styles.moderation}>
+          <PostModerationActions
+            variant="stacked"
+            viewerId={user.id}
+            authorId={userId}
+            username={profile.username}
+            onBlocked={() => router.back()}
+          />
+        </View>
       ) : null}
 
       <WeeklyWorkoutChart
         summary={week}
         monthlyCount={stats?.monthCount}
         weeklyStreak={stats?.weeklyStreak ?? 0}
-        bodyPartCounts={stats?.bodyPartCounts}
+      />
+
+      <BodyMap
+        bodyPartCounts={bodyMapCounts}
+        lastTrainedAt={bodyMapLastAt}
+        period={bodyMapPeriod}
+        onPeriodChange={handlePeriodChange}
+        loading={bodyMapLoading}
+        error={bodyMapError}
       />
 
       <Pressable
@@ -199,6 +276,7 @@ export function UserProfileView({ userId, isOwn }: UserProfileViewProps) {
                   onPress={() =>
                     router.push({ pathname: '/post/[id]', params: { id: post.id } })
                   }
+                  onLongPress={() => handlePostLongPress(post.id)}
                 >
                   <Image
                     source={{ uri: post.image_url }}
@@ -241,6 +319,7 @@ export function UserProfileView({ userId, isOwn }: UserProfileViewProps) {
             onPress={() =>
               router.push({ pathname: '/post/[id]', params: { id: item.id } })
             }
+            onLongPress={() => handlePostLongPress(item.id)}
           >
             <Image
               source={{ uri: item.image_url }}
@@ -297,6 +376,10 @@ const styles = StyleSheet.create({
   link: {
     fontSize: FontSize.body,
     fontWeight: '600',
+  },
+  moderation: {
+    marginTop: Spacing.lg,
+    marginHorizontal: Spacing.lg,
   },
   editBtn: {
     marginTop: Spacing.lg,

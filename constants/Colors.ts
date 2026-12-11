@@ -1,6 +1,7 @@
-/** Be Reach カラーパレット — ダークベース + エネルギッシュなアクセント */
-const accent = '#FF6B35';
-const accentMuted = '#FF8C5A';
+/** Be Reach カラーパレット — 黒地 + シアンのカード / タブ */
+const accent = '#20D0DE';
+const accentMuted = '#7AE7EF';
+const onAccent = '#062428';
 
 export default {
   light: {
@@ -18,8 +19,8 @@ export default {
   dark: {
     text: '#FFFFFF',
     textSecondary: '#AAAAAA',
-    background: '#0D0D0D',
-    surface: '#1A1A1A',
+    background: '#000000',
+    surface: '#111111',
     border: '#2A2A2A',
     tint: accent,
     tabIconDefault: '#666666',
@@ -32,5 +33,6 @@ export default {
 export const Brand = {
   accent,
   accentMuted,
-  name: 'Be Reach',
+  onAccent,
+  name: 'Forme',
 } as const;

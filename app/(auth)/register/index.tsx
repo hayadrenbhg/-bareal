@@ -10,6 +10,7 @@ import { Spacing } from '@/constants/spacing';
 import { useRegisterDraft } from '@/hooks/useRegisterDraft';
 import { LegalLinks } from '@/components/legal/LegalLinks';
 import { isUsernameAvailable } from '@/services/auth.service';
+import { objectionableContentMessage } from '@/utils/content-filter';
 import {
   validateEmail,
   validatePassword,
@@ -22,6 +23,7 @@ export default function RegisterStep1Screen() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [checking, setChecking] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [agreed, setAgreed] = useState(false);
 
   const clearError = (field: string) => {
     if (!errors[field]) return;
@@ -39,8 +41,13 @@ export default function RegisterStep1Screen() {
 
     const newErrors: Record<string, string> = {};
     if (!usernameResult.valid) newErrors.username = usernameResult.message!;
+    else if (objectionableContentMessage(draft.username)) {
+      newErrors.username = objectionableContentMessage(draft.username)!;
+    }
     if (!emailResult.valid) newErrors.email = emailResult.message!;
     if (!passwordResult.valid) newErrors.password = passwordResult.message!;
+
+    if (!agreed) newErrors.terms = '利用規約とプライバシーポリシーに同意してください';
 
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
@@ -116,10 +123,16 @@ export default function RegisterStep1Screen() {
         </Text>
       </Pressable>
 
+      <LegalLinks agreed={agreed} onToggle={() => setAgreed((value) => !value)} />
+      {errors.terms ? (
+        <Text style={[styles.termsError, { color: colors.error }]}>{errors.terms}</Text>
+      ) : null}
+
       <Button
         title="次へ"
         onPress={handleNext}
         loading={checking}
+        disabled={!agreed}
         style={styles.cta}
       />
 
@@ -131,7 +144,6 @@ export default function RegisterStep1Screen() {
           ログイン
         </Link>
       </View>
-      <LegalLinks prefix="登録すると" />
     </ScreenWrapper>
   );
 }
@@ -159,5 +171,10 @@ const styles = StyleSheet.create({
   link: {
     fontSize: 14,
     fontWeight: '600',
+  },
+  termsError: {
+    marginTop: Spacing.sm,
+    fontSize: 13,
+    lineHeight: 18,
   },
 });

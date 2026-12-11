@@ -10,7 +10,9 @@ import {
   View,
 } from 'react-native';
 
+import { BodyMap } from '@/components/body-map/BodyMap';
 import { EmptyState } from '@/components/layout/EmptyState';
+import { TrainingCalendar } from '@/components/profile/TrainingCalendar';
 import { WeeklyWorkoutChart } from '@/components/profile/WeeklyWorkoutChart';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
@@ -22,11 +24,14 @@ import {
   fetchWeeklyPostedAts,
   getMonthlyPostCount,
 } from '@/services/posts.service';
+import type { BodyPartKey } from '@/constants/training';
 import {
+  fetchBodyPartCountsInRange,
   fetchWorkoutProfileStats,
   type WorkoutProfileStats,
 } from '@/services/workouts.service';
 import type { Post } from '@/types/database';
+import { getBodyMapPeriodRange, type BodyMapPeriod } from '@/utils/body-map';
 import { formatPostTime } from '@/utils/post-timing';
 import { buildWeeklyWorkoutSummary } from '@/utils/weekly-workout';
 
@@ -38,6 +43,15 @@ export default function MyPageScreen() {
   const [weekAts, setWeekAts] = useState<string[]>([]);
   const [stats, setStats] = useState<WorkoutProfileStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [bodyMapPeriod, setBodyMapPeriod] = useState<BodyMapPeriod>('last7');
+  const [bodyMapCounts, setBodyMapCounts] = useState<
+    Partial<Record<BodyPartKey, number>>
+  >({});
+  const [bodyMapLastAt, setBodyMapLastAt] = useState<
+    Partial<Record<BodyPartKey, string>>
+  >({});
+  const [bodyMapLoading, setBodyMapLoading] = useState(false);
+  const [bodyMapError, setBodyMapError] = useState(false);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -58,11 +72,33 @@ export default function MyPageScreen() {
     );
   }, [user]);
 
+  const loadBodyMap = useCallback(
+    async (period: BodyMapPeriod) => {
+      if (!user) return;
+      setBodyMapLoading(true);
+      setBodyMapError(false);
+      try {
+        const { startIso, endIso } = getBodyMapPeriodRange(period);
+        const range = await fetchBodyPartCountsInRange(user.id, startIso, endIso);
+        setBodyMapCounts(range.counts);
+        setBodyMapLastAt(range.lastTrainedAt);
+      } catch {
+        setBodyMapCounts({});
+        setBodyMapLastAt({});
+        setBodyMapError(true);
+      } finally {
+        setBodyMapLoading(false);
+      }
+    },
+    [user],
+  );
+
   useFocusEffect(
     useCallback(() => {
       setLoading(true);
       load().finally(() => setLoading(false));
-    }, [load]),
+      void loadBodyMap(bodyMapPeriod);
+    }, [load, loadBodyMap, bodyMapPeriod]),
   );
 
   if (loading) {
@@ -91,7 +127,15 @@ export default function MyPageScreen() {
               summary={week}
               monthlyCount={monthlyCount}
               weeklyStreak={stats?.weeklyStreak ?? 0}
-              bodyPartCounts={stats?.bodyPartCounts}
+            />
+            {user ? <TrainingCalendar userId={user.id} /> : null}
+            <BodyMap
+              bodyPartCounts={bodyMapCounts}
+              lastTrainedAt={bodyMapLastAt}
+              period={bodyMapPeriod}
+              onPeriodChange={setBodyMapPeriod}
+              loading={bodyMapLoading}
+              error={bodyMapError}
             />
             <Pressable
               style={[styles.historyLink, { borderColor: colors.border }]}

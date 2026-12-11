@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PostCard } from '@/components/feed/PostCard';
+import { PostModerationActions } from '@/components/moderation/PostModerationActions';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Form';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -38,6 +39,7 @@ import {
   upsertReaction,
   type FeedPost,
 } from '@/services/posts.service';
+import { promptReport, showPostModerationMenu } from '@/utils/post-moderation';
 import { formatRelativeTime } from '@/utils/post-timing';
 
 export default function PostDetailScreen() {
@@ -196,16 +198,35 @@ export default function PostDetailScreen() {
 
   const handleCommentLongPress = (comment: PostComment) => {
     if (!user || !post) return;
+    const isOther = comment.user_id !== user.id;
     const canDelete =
       comment.user_id === user.id || post.user_id === user.id;
-    if (!canDelete) return;
+    if (!isOther && !canDelete) return;
 
     Alert.alert('コメント', undefined, [
+      ...(isOther
+        ? [
+            {
+              text: '通報',
+              onPress: () => {
+                setTimeout(() => {
+                  promptReport({
+                    reporterId: user.id,
+                    reportedUserId: comment.user_id,
+                    postId: post.id,
+                  });
+                }, 400);
+              },
+            },
+          ]
+        : []),
       { text: 'キャンセル', style: 'cancel' },
-      {
-        text: 'コメントを削除',
-        style: 'destructive',
-        onPress: async () => {
+      ...(canDelete
+        ? [
+            {
+              text: 'コメントを削除',
+              style: 'destructive' as const,
+              onPress: async () => {
           const previous = comments;
           setComments((prev) => prev.filter((c) => c.id !== comment.id));
           setPost((prev) =>
@@ -230,8 +251,10 @@ export default function PostDetailScreen() {
               error instanceof Error ? error.message : '削除に失敗しました',
             );
           }
-        },
-      },
+              },
+            },
+          ]
+        : []),
     ]);
   };
 
@@ -311,11 +334,29 @@ export default function PostDetailScreen() {
                   post={post}
                   onReact={handleReact}
                   compactComments
-                  onPress={() =>
+                  onLongPress={() => {
+                    if (!user) return;
+                    showPostModerationMenu({
+                      viewerId: user.id,
+                      postId: post.id,
+                      authorId: post.user_id,
+                      username: post.profile.username,
+                      onBlocked: () => router.back(),
+                    });
+                  }}
+                  onProfilePress={() =>
                     router.push({
                       pathname: '/user/[id]',
                       params: { id: post.user_id },
                     })
+                  }
+                  moderation={
+                    user
+                      ? {
+                          viewerId: user.id,
+                          onBlocked: () => router.back(),
+                        }
+                      : undefined
                   }
                 />
                 {isOwner ? (
@@ -330,6 +371,17 @@ export default function PostDetailScreen() {
                       title="投稿を削除"
                       variant="secondary"
                       onPress={handleDeletePost}
+                    />
+                  </View>
+                ) : user ? (
+                  <View style={styles.actions}>
+                    <PostModerationActions
+                      variant="stacked"
+                      viewerId={user.id}
+                      postId={post.id}
+                      authorId={post.user_id}
+                      username={post.profile.username}
+                      onBlocked={() => router.back()}
                     />
                   </View>
                 ) : null}

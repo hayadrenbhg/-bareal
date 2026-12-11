@@ -17,10 +17,16 @@
       }
     },
     "production": {
-      "channel": "production"
+      "channel": "production",
+      "environment": "production",
+      "autoIncrement": true
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "ascAppId": "6816818516"
+      }
+    }
   }
 }

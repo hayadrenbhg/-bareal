@@ -2,7 +2,7 @@ import 'react-native-gesture-handler';
 import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { DarkTheme, ThemeProvider } from 'expo-router/react-navigation';
 import 'react-native-reanimated';
 
@@ -63,47 +63,59 @@ function RootLayoutNav() {
   const { session, user, profile, loading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
+  const [bootstrapped, setBootstrapped] = useState(false);
+
+  useEffect(() => {
+    if (!loading) setBootstrapped(true);
+  }, [loading]);
 
   useEffect(() => {
     if (loading) return;
 
+    let cancelled = false;
     const inAuthGroup = segments[0] === '(auth)';
     const inInvite = segments[0] === 'invite';
     const inLegal = segments[0] === 'legal';
     const inRegister = inAuthGroup && segments.join('/').includes('register');
 
-    // 招待・法務ページは未ログインでも開ける
-    if (!session && !inAuthGroup && !inInvite && !inLegal) {
-      router.replace('/(auth)/login');
+    if (!session) {
+      if (!inAuthGroup && !inInvite && !inLegal) {
+        router.replace('/(auth)/login');
+      }
       return;
     }
 
-    // 登録途中（Auth 済みだがオンボーディング未完了）はホームに入れない
-    if (session && profile && !profile.onboarding_completed) {
+    if (profile && !profile.onboarding_completed) {
       if (!inRegister && !inInvite && !inLegal) {
         router.replace('/(auth)/register/profile');
       }
       return;
     }
 
-    if (session && profile?.onboarding_completed && inAuthGroup) {
+    if (inAuthGroup && !inRegister) {
       void getPostAuthRedirectPath().then((path) => {
-        router.replace(path as '/(tabs)');
+        if (!cancelled) {
+          router.replace(path as '/(tabs)');
+        }
       });
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [session, profile, loading, segments, router]);
 
   useEffect(() => {
     if (!user) return;
 
     registerForPushNotifications(user.id).catch(() => {
-      // 権限拒否時は黙って続行
+      // 未許可・失敗時は黙って続行。ログイン直後に権限ダイアログは出さない
     });
 
     return setupNotificationListeners();
   }, [user]);
 
-  if (loading) {
+  if (!bootstrapped) {
     return <LoadingScreen />;
   }
 

@@ -1,3 +1,4 @@
+import { PUBLIC_PROFILE_COLUMNS } from '@/constants/profile-columns';
 import { supabase } from '@/lib/supabase';
 import type { AppNotification, Profile } from '@/types/database';
 
@@ -11,7 +12,7 @@ export async function fetchNotifications(userId: string): Promise<NotificationIt
     .select(
       `
       *,
-      actor:profiles!notifications_actor_id_fkey(*)
+      actor:profiles!notifications_actor_id_fkey(${PUBLIC_PROFILE_COLUMNS})
     `,
     )
     .eq('user_id', userId)
@@ -34,6 +35,17 @@ export async function fetchNotifications(userId: string): Promise<NotificationIt
     created_at: row.created_at,
     actor: (row.actor as unknown as Profile) ?? null,
   }));
+}
+
+export async function fetchUnreadNotificationCount(userId: string): Promise<number> {
+  const { count, error } = await supabase
+    .from('notifications')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .is('read_at', null);
+
+  if (error) return 0;
+  return count ?? 0;
 }
 
 export async function markNotificationRead(id: string): Promise<void> {
@@ -71,7 +83,33 @@ export async function upsertPushToken(input: {
   }
 }
 
-export async function blockUser(blockerId: string, blockedId: string): Promise<void> {
+export async function fetchBlockedUserIds(blockerId: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('blocks')
+    .select('blocked_id')
+    .eq('blocker_id', blockerId);
+
+  if (error) {
+    throw new Error('ブロック情報の取得に失敗しました');
+  }
+
+  return (data ?? []).map((row) => row.blocked_id);
+}
+
+/** ログイン中のユーザーが対象をブロックしているか。自分自身は false。 */
+export async function isBlockedByViewer(targetUserId: string): Promise<boolean> {
+  const { data } = await supabase.auth.getSession();
+  const viewerId = data.session?.user.id;
+  if (!viewerId || viewerId === targetUserId) return false;
+  const blockedIds = await fetchBlockedUserIds(viewerId);
+  return blockedIds.includes(targetUserId);
+}
+
+export async function blockUser(
+  blockerId: string,
+  blockedId: string,
+  postId?: string | null,
+): Promise<void> {
   const { error } = await supabase.from('blocks').insert({
     blocker_id: blockerId,
     blocked_id: blockedId,
@@ -82,6 +120,17 @@ export async function blockUser(blockerId: string, blockedId: string): Promise<v
       throw new Error('すでにブロック済みです');
     }
     throw new Error('ブロックに失敗しました');
+  }
+
+  try {
+    await reportContent({
+      reporterId: blockerId,
+      reportedUserId: blockedId,
+      postId,
+      reason: 'ユーザーをブロックしました',
+    });
+  } catch {
+    // ブロックは完了している。通知の失敗では取り消さない。
   }
 
   // 友達関係があれば削除

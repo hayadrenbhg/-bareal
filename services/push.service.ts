@@ -6,56 +6,57 @@ import { router } from 'expo-router';
 
 import { upsertPushToken } from '@/services/notifications.service';
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-});
+try {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+    }),
+  });
+} catch {
+  // 起動時に通知モジュールが失敗してもアプリは継続
+}
 
 export async function registerForPushNotifications(userId: string): Promise<string | null> {
-  if (!Device.isDevice) {
-    console.warn('[Be Reach] Push 通知は実機でのみ利用できます');
-    return null;
-  }
+  try {
+    if (!Device.isDevice) {
+      return null;
+    }
 
-  const { status: existing } = await Notifications.getPermissionsAsync();
-  let finalStatus = existing;
+    const { status } = await Notifications.getPermissionsAsync();
+    // ログイン直後に権限ダイアログを出さない（審査でログインが遮られるのを防ぐ）
+    if (status !== 'granted') {
+      return null;
+    }
 
-  if (existing !== 'granted') {
-    const { status } = await Notifications.requestPermissionsAsync();
-    finalStatus = status;
-  }
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('default', {
+        name: 'default',
+        importance: Notifications.AndroidImportance.MAX,
+      });
+    }
 
-  if (finalStatus !== 'granted') {
-    return null;
-  }
+    const projectId =
+      Constants.expoConfig?.extra?.eas?.projectId ??
+      Constants.easConfig?.projectId;
 
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: 'default',
-      importance: Notifications.AndroidImportance.MAX,
+    const tokenResponse = await Notifications.getExpoPushTokenAsync(
+      projectId ? { projectId } : undefined,
+    );
+
+    const token = tokenResponse.data;
+    await upsertPushToken({
+      userId,
+      token,
+      deviceId: Device.modelId ?? Device.modelName ?? null,
     });
+
+    return token;
+  } catch {
+    return null;
   }
-
-  const projectId =
-    Constants.expoConfig?.extra?.eas?.projectId ??
-    Constants.easConfig?.projectId;
-
-  const tokenResponse = await Notifications.getExpoPushTokenAsync(
-    projectId ? { projectId } : undefined,
-  );
-
-  const token = tokenResponse.data;
-  await upsertPushToken({
-    userId,
-    token,
-    deviceId: Device.modelId ?? Device.modelName ?? null,
-  });
-
-  return token;
 }
 
 export function setupNotificationListeners() {

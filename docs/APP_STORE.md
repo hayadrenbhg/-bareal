@@ -19,10 +19,12 @@ App Store Connect の Privacy Policy URL には **公開 HTTPS** が必須です
 3. `/docs` を公開フォルダにする
 4. 公開後の URL を App Store Connect と `constants/config.ts` の `legal.privacyUrl` / `legal.termsUrl` に入れる
 
-例:
+公開中:
 
-- 本番: `https://bereach.app/legal/privacy`
-- 暫定: `https://<user>.github.io/<repo>/legal/privacy.html`
+- プライバシー: `https://hayadrenbhg.github.io/-bareal/legal/privacy.html`
+- 利用規約: `https://hayadrenbhg.github.io/-bareal/legal/terms.html`
+
+独自ドメイン後の例: `https://bereach.app/legal/privacy`
 
 ### 2. 利用規約 URL
 
@@ -30,7 +32,7 @@ App Store Connect の Privacy Policy URL には **公開 HTTPS** が必須です
 
 Web 公開用ファイル: `docs/legal/terms.html`
 
-- 本番: `https://bereach.app/legal/terms`
+- 公開中: `https://hayadrenbhg.github.io/-bareal/legal/terms.html`
 
 ### 3. アプリ内導線
 
@@ -64,47 +66,98 @@ Web 公開用ファイル: `docs/legal/terms.html`
 
 ### 6. 審査用デモアカウント
 
-App Store Connect の「App Review Information」に記入する:
+App Store Connect の App Review Information に記入する。審査が終わるまで削除しない。
+
+ログイン用のメールアドレスとパスワードは、App Store Connect の App Review Information にだけ置く。このリポジトリには書かない。
+
+審査用はユーザー名 `formereview`。友達役はユーザー名 `formefriend`（表示名 友達サンプル）。ホームに相手の投稿を出すためで、審査メモのログイン先にはしない。
+
+### 7. 審査メモ（Review Notes）
+
+App Review Information の Notes に貼る。
 
 ```text
-Email: review@bereach.app
-Password: （審査専用の強いパスワード）
+Forme is a friends-only fitness SNS. Sign in with the demo account in App Review Information.
 
-手順:
-1. 上記でログインする
-2. ホームで友達の投稿を確認できる
-3. 投稿タブから写真投稿できる
-4. プロフィール編集からログアウト / アカウント削除導線を確認できる
-```
+Login:
+1. Log out if a session is already open: Profile tab → 「プロフィールを編集」 → 「ログアウト」.
+2. On the login screen, the terms summary is visible before sign-in. It states zero tolerance for objectionable content, pre-submit filtering, report, block, 24-hour removal, and the support email.
+3. Open 「利用規約」 and scroll to section 5. Return, check the agreement box, then enter the demo email and password. 「ログイン」 stays disabled until the box is checked.
+4. Home shows @formefriend's post. The demo user also has their own post. For this demo account, Home is not limited to the last 24 hours.
 
-作成手順（あなたがやること）:
-
-1. アプリで審査専用アカウントを新規登録する
-2. オンボーディングを完了する
-3. 投稿を 1 件以上作成する
-4. 別アカウントと友達になっておく（フィードが空にならないように）
-5. そのメール / パスワードを Review Information に書く
-6. 審査中は削除しない
-
-### 7. 審査メモ（Review Notes）下書き
-
-```text
-Be Reach is a fitness SNS for friends.
-
-Moderation:
-- Users can long-press a post to report it or block the author.
-- Reports are stored in the reports table for review.
-- Users can delete their own posts and comments.
-- Post owners can delete comments on their posts.
+Report and block:
+- On Home, tap 「通報」 or 「ブロック」 to the right of @formefriend's username. A long-press is not required. The same buttons appear on the post detail screen and on that friend's profile.
+- Report opens an in-app dialog, including on iPad. Enter a reason and tap 「送信する」.
+- Block removes that user's posts from Home immediately and stores a report for the developer.
+- Your own posts do not show these buttons.
 
 Account deletion:
-- Profile > Edit profile > 「アカウントを削除」
-- This permanently deletes the account and associated data.
+- Open the Profile tab (rightmost).
+- Tap 「プロフィールを編集」.
+- Tap 「アカウントを削除」, then confirm twice with 「削除する」.
+- This permanently deletes the account and associated data. Please use this only if you need to verify deletion, because it removes the demo login.
 
 Legal:
-- Privacy Policy: https://bereach.app/legal/privacy
-- Terms of Service: https://bereach.app/legal/terms
+- Privacy Policy: https://hayadrenbhg.github.io/-bareal/legal/privacy.html
+- Terms of Service: https://hayadrenbhg.github.io/-bareal/legal/terms.html
+- Support: https://hayadrenbhg.github.io/-bareal/support.html
 
-Demo account is provided in App Review Information.
-Push notifications may request permission; denying permission still allows app use.
+Push notifications are optional. The app does not prompt for notification permission at login.
+The app does not track users and does not use non-exempt encryption (ITSAppUsesNonExemptEncryption = false).
 ```
+
+## C. ストア掲載文（下書き）
+
+App Store Connect のバージョン 1.0 に貼る。アプリ名は Forme。
+
+- カテゴリ: ヘルスケア／フィットネス（サブ: ソーシャルネットワーキング）
+- 年齢: 13+
+- 著作権: `2026 hayase nakamura`
+- サポート URL: `https://hayadrenbhg.github.io/-bareal/support.html`
+- マーケティング URL: `https://hayadrenbhg.github.io/-bareal/legal/`
+- プライバシーポリシー URL: `https://hayadrenbhg.github.io/-bareal/legal/privacy.html`
+
+### サブタイトル（30文字以内）
+
+```text
+友達と共有するジムSNS
+```
+
+### 説明文
+
+```text
+Forme は、友達とトレーニングを共有するジム SNS です。
+
+その日のトレーニングを写真と一緒に投稿し、部位・種目・重量を記録できます。友達の投稿にリアクションやコメントを送れます。マイページでは、トレーニングした日と鍛えた部位を見返せます。
+
+・1日2回までの投稿
+・友達だけのフィード
+・リアクションとコメント
+・招待リンクとQRで友達追加
+・週の目標
+・プロフィールからアカウント削除
+```
+
+### プロモーション用テキスト（170文字以内）
+
+```text
+友達と筋トレを共有して、習慣を続けよう。写真投稿、部位の記録、週の目標。
+```
+
+### キーワード（100文字以内）
+
+```text
+筋トレ,ジム,トレーニング,SNS,習慣,ワークアウト,フィットネス,友達,記録,部位
+```
+
+## D. バージョン運用
+
+- ユーザーに見える版: `app.json` の `expo.version`（いま `1.0.0`）
+- ビルド番号: EAS の remote + production の `autoIncrement`
+- ストア提出のたびに `1.0.0` → `1.0.1` のように `version` を上げる
+
+## E. 本番方針
+
+- Auth: 開発中はメール確認 OFF 可。ストア提出時は ON を推奨。審査用アカウントは確認済みにしておく
+- Storage: `avatars` / `posts` は公開読み取り、書き込みは本人フォルダのみ
+- 問い合わせ: `https://hayadrenbhg.github.io/-bareal/support.html`

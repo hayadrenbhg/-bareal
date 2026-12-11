@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   StyleSheet,
   Text,
@@ -75,7 +76,7 @@ export default function InviteQrScreen() {
     const token = extractInviteTokenFromPayload(data);
     if (!token) {
       setScanned(true);
-      setScanError('Be Reachの招待QRではありません');
+      setScanError('Formeの招待QRではありません');
       return;
     }
 
@@ -111,7 +112,12 @@ export default function InviteQrScreen() {
         </Pressable>
         <Pressable
           style={styles.modeButton}
-          onPress={() => setMode('scan')}
+          onPress={() => {
+            setMode('scan');
+            if (!permission?.granted) {
+              void requestPermission();
+            }
+          }}
         >
           <Text
             style={[
@@ -175,14 +181,25 @@ export default function InviteQrScreen() {
           {!permission?.granted ? (
             <View style={styles.permissionBox}>
               <Text style={[styles.hint, { color: colors.textSecondary }]}>
-                QRコード読み取りにはカメラ権限が必要です
+                {permission?.canAskAgain === false
+                  ? 'QRを読み取るには、設定アプリでカメラをオンにしてください。'
+                  : '友達のQRコードを読み取れます。'}
               </Text>
-              <Button title="カメラを許可" onPress={requestPermission} />
+              <Button
+                title={permission?.canAskAgain === false ? '設定を開く' : '続ける'}
+                onPress={() => {
+                  if (permission?.canAskAgain === false) {
+                    void Linking.openSettings();
+                    return;
+                  }
+                  void requestPermission();
+                }}
+              />
             </View>
           ) : (
             <>
               <CameraView
-                style={StyleSheet.absoluteFillObject}
+                style={styles.camera}
                 facing="back"
                 barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
                 onBarcodeScanned={scanned ? undefined : handleBarcodeScanned}
@@ -276,6 +293,9 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#000',
   },
+  camera: {
+    flex: 1,
+  },
   permissionBox: {
     flex: 1,
     alignItems: 'center',
@@ -284,7 +304,11 @@ const styles = StyleSheet.create({
     gap: Spacing.lg,
   },
   scanOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },

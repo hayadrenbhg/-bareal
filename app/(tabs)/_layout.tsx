@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 
-import Colors from '@/constants/Colors';
+import Colors, { Brand } from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 
 export default function TabLayout() {
@@ -11,15 +11,19 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: colors.tint,
-        tabBarInactiveTintColor: colors.tabIconDefault,
+        tabBarActiveTintColor: '#FFFFFF',
+        tabBarInactiveTintColor: Brand.onAccent,
+        tabBarShowLabel: false,
         tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
+          backgroundColor: Brand.accent,
+          borderTopWidth: 0,
+          elevation: 0,
+          paddingTop: 8,
         },
         headerStyle: { backgroundColor: colors.background },
         headerTintColor: colors.text,
-        headerTitleStyle: { fontWeight: '600' },
+        headerTitleStyle: { fontWeight: '700' },
+        headerShadowVisible: false,
       }}
     >
       <Tabs.Screen
@@ -43,9 +47,9 @@ export default function TabLayout() {
       <Tabs.Screen
         name="post"
         options={{
-          title: 'Post',
+          title: 'トレーニング',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="camera" size={size + 4} color={color} />
+            <Ionicons name="barbell" size={size + 4} color={color} />
           ),
         }}
       />

@@ -62,6 +62,9 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=eyJhbGci...
    - `supabase/migrations/20240911000000_workouts.sql`
    - `supabase/migrations/20240911010000_workout_details_and_participants.sql`
    - `supabase/migrations/20240913000000_delete_own_account.sql`
+   - `supabase/migrations/20240914000000_block_visibility_and_profile_privacy.sql`
+   - `supabase/migrations/20240915000000_fix_delete_own_account.sql`
+   - `supabase/migrations/20241011000000_workout_sessions.sql`
 3. （任意）開発用に今日のイベントを作る: `supabase/seed/create_today_daily_event.sql`
 
 **方法 B: Supabase CLI（推奨）**

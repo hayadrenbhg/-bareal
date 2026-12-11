@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Be Reach",
+    "name": "Forme",
     "slug": "be-reach",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -11,13 +11,15 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.bereach.app",
       "infoPlist": {
-        "NSCameraUsageDescription": "トレーニング投稿のためにカメラを使用します",
-        "NSPhotoLibraryUsageDescription": "プロフィール画像や投稿のために写真ライブラリを使用します"
+        "NSCameraUsageDescription": "トレーニング投稿とQRスキャンのためにカメラを使います",
+        "NSPhotoLibraryUsageDescription": "プロフィール画像と投稿のために写真ライブラリを使います",
+        "NSUserNotificationsUsageDescription": "トレーニングのリマインドをお届けするために通知を使います",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0D0D0D",
+        "backgroundColor": "#000000",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -26,10 +28,12 @@
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.RECEIVE_BOOT_COMPLETED",
-        "android.permission.VIBRATE",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.VIBRATE"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ],
       "predictiveBackGestureEnabled": false
     },
@@ -45,26 +49,28 @@
         {
           "image": "./assets/images/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#0D0D0D"
+          "backgroundColor": "#000000"
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "プロフィール画像を設定するために写真ライブラリへのアクセスが必要です"
+          "photosPermission": "プロフィール画像と投稿のために写真ライブラリを使います"
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "トレーニング投稿のためにカメラへのアクセスが必要です"
+          "cameraPermission": "トレーニング投稿とQRスキャンのためにカメラを使います",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ],
       [
         "expo-notifications",
         {
           "icon": "./assets/images/icon.png",
-          "color": "#FF6B35"
+          "color": "#2AF2F0"
         }
       ],
       "expo-font",
@@ -76,9 +82,7 @@
     "experiments": {
       "typedRoutes": false
     },
-    "runtimeVersion": {
-      "policy": "sdkVersion"
-    },
+    "runtimeVersion": "1.0.5",
     "extra": {
       "router": {},
       "eas": {
@@ -86,7 +90,8 @@
       }
     },
     "updates": {
-      "url": "https://u.expo.dev/e55b41b0-1d46-4839-93e5-63364f25f10b"
+      "url": "https://u.expo.dev/e55b41b0-1d46-4839-93e5-63364f25f10b",
+      "checkAutomatically": "NEVER"
     }
   }
 }

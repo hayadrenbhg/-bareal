@@ -1,4 +1,6 @@
+import { PUBLIC_PROFILE_COLUMNS } from '@/constants/profile-columns';
 import { supabase } from '@/lib/supabase';
+import { fetchBlockedUserIds } from '@/services/notifications.service';
 import type { Friendship, FriendshipStatus, Profile } from '@/types/database';
 
 export type FriendshipWithProfile = Friendship & {
@@ -40,7 +42,7 @@ export async function searchUsers(
 
   const { data: profiles, error } = await supabase
     .from('profiles')
-    .select('*')
+    .select(PUBLIC_PROFILE_COLUMNS)
     .ilike('username', `%${trimmed}%`)
     .neq('id', currentUserId)
     .limit(20);
@@ -49,11 +51,14 @@ export async function searchUsers(
     throw new Error('ユーザー検索に失敗しました');
   }
 
-  if (!profiles || profiles.length === 0) {
+  const blockedIds = new Set(await fetchBlockedUserIds(currentUserId));
+  const visibleProfiles = (profiles ?? []).filter((profile) => !blockedIds.has(profile.id));
+
+  if (visibleProfiles.length === 0) {
     return [];
   }
 
-  const ids = new Set(profiles.map((p) => p.id));
+  const ids = new Set(visibleProfiles.map((p) => p.id));
 
   const { data: friendships, error: friendshipError } = await supabase
     .from('friendships')
@@ -68,7 +73,8 @@ export async function searchUsers(
     (f) => ids.has(f.requester_id) || ids.has(f.addressee_id),
   );
 
-  return profiles.map((profile) => {
+  return visibleProfiles.map((row) => {
+    const profile = row as unknown as Profile;
     const friendship = relevant.find(
       (f) =>
         (f.requester_id === currentUserId && f.addressee_id === profile.id) ||
@@ -206,8 +212,8 @@ export async function fetchFriends(currentUserId: string): Promise<FriendListIte
       status,
       created_at,
       updated_at,
-      requester:profiles!friendships_requester_id_fkey(*),
-      addressee:profiles!friendships_addressee_id_fkey(*)
+      requester:profiles!friendships_requester_id_fkey(${PUBLIC_PROFILE_COLUMNS}),
+      addressee:profiles!friendships_addressee_id_fkey(${PUBLIC_PROFILE_COLUMNS})
     `,
     )
     .eq('status', 'accepted')
@@ -218,17 +224,21 @@ export async function fetchFriends(currentUserId: string): Promise<FriendListIte
     throw new Error('友達一覧の取得に失敗しました');
   }
 
-  return (data ?? []).map((row) => {
-    const requester = row.requester as unknown as Profile;
-    const addressee = row.addressee as unknown as Profile;
-    const friend = row.requester_id === currentUserId ? addressee : requester;
+  const blockedIds = new Set(await fetchBlockedUserIds(currentUserId));
 
-    return {
-      friendshipId: row.id,
-      friend,
-      since: row.updated_at,
-    };
-  });
+  return (data ?? [])
+    .map((row) => {
+      const requester = row.requester as unknown as Profile;
+      const addressee = row.addressee as unknown as Profile;
+      const friend = row.requester_id === currentUserId ? addressee : requester;
+
+      return {
+        friendshipId: row.id,
+        friend,
+        since: row.updated_at,
+      };
+    })
+    .filter((item) => item.friend?.id && !blockedIds.has(item.friend.id));
 }
 
 /**
@@ -247,8 +257,8 @@ export async function fetchIncomingRequests(
       status,
       created_at,
       updated_at,
-      requester:profiles!friendships_requester_id_fkey(*),
-      addressee:profiles!friendships_addressee_id_fkey(*)
+      requester:profiles!friendships_requester_id_fkey(${PUBLIC_PROFILE_COLUMNS}),
+      addressee:profiles!friendships_addressee_id_fkey(${PUBLIC_PROFILE_COLUMNS})
     `,
     )
     .eq('addressee_id', currentUserId)
@@ -259,16 +269,20 @@ export async function fetchIncomingRequests(
     throw new Error('友達申請の取得に失敗しました');
   }
 
-  return (data ?? []).map((row) => ({
-    id: row.id,
-    requester_id: row.requester_id,
-    addressee_id: row.addressee_id,
-    status: row.status,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    requester: row.requester as unknown as Profile,
-    addressee: row.addressee as unknown as Profile,
-  }));
+  const blockedIds = new Set(await fetchBlockedUserIds(currentUserId));
+
+  return (data ?? [])
+    .map((row) => ({
+      id: row.id,
+      requester_id: row.requester_id,
+      addressee_id: row.addressee_id,
+      status: row.status,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      requester: row.requester as unknown as Profile,
+      addressee: row.addressee as unknown as Profile,
+    }))
+    .filter((row) => !blockedIds.has(row.requester_id));
 }
 
 /**
@@ -287,8 +301,8 @@ export async function fetchOutgoingRequests(
       status,
       created_at,
       updated_at,
-      requester:profiles!friendships_requester_id_fkey(*),
-      addressee:profiles!friendships_addressee_id_fkey(*)
+      requester:profiles!friendships_requester_id_fkey(${PUBLIC_PROFILE_COLUMNS}),
+      addressee:profiles!friendships_addressee_id_fkey(${PUBLIC_PROFILE_COLUMNS})
     `,
     )
     .eq('requester_id', currentUserId)
@@ -299,16 +313,20 @@ export async function fetchOutgoingRequests(
     throw new Error('送信済み申請の取得に失敗しました');
   }
 
-  return (data ?? []).map((row) => ({
-    id: row.id,
-    requester_id: row.requester_id,
-    addressee_id: row.addressee_id,
-    status: row.status,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    requester: row.requester as unknown as Profile,
-    addressee: row.addressee as unknown as Profile,
-  }));
+  const blockedIds = new Set(await fetchBlockedUserIds(currentUserId));
+
+  return (data ?? [])
+    .map((row) => ({
+      id: row.id,
+      requester_id: row.requester_id,
+      addressee_id: row.addressee_id,
+      status: row.status,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      requester: row.requester as unknown as Profile,
+      addressee: row.addressee as unknown as Profile,
+    }))
+    .filter((row) => !blockedIds.has(row.addressee_id));
 }
 
 /**
